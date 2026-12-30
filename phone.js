@@ -1,0 +1,50 @@
+/* What only the Android app can do. In a browser window.Phone is null and the
+   app falls back to downloads and the calendar file. */
+(function () {
+  'use strict';
+  const cap = window.Capacitor;
+  if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) { window.Phone = null; return; }
+  const { LocalNotifications, Filesystem, Share, SharedText } = cap.Plugins;
+  const SLOTS = 30;   // one notification per day, planned this far ahead
+
+  window.Phone = {
+    SLOTS,
+    async allowed() {
+      let p = await LocalNotifications.checkPermissions({});
+      if (p.display !== 'granted') p = await LocalNotifications.requestPermissions({});
+      return p.display === 'granted';
+    },
+    // Replaces whatever was planned before. An empty list turns reminders off.
+    async plan(list) {
+      await LocalNotifications.cancel({ notifications: Array.from({ length: SLOTS }, (x, i) => ({ id: i + 1 })) });
+      if (!list.length) return;
+      await LocalNotifications.schedule({ notifications: list.map((n, i) => ({
+        id: i + 1, title: n.title, body: n.body, schedule: { at: n.at, allowWhileIdle: true },
+        isExactNotification: false   // a few minutes late is fine, and needs no extra permission
+      })) });
+    },
+    onReminderTap(fn) { LocalNotifications.addListener('localNotificationActionPerformed', fn); },
+    async sendFile(name, text) {
+      const file = await Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+      await Share.share({ title: name, files: [file.uri] });
+    },
+    async sendPicture(name, blob) {
+      const data = await new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no;
+        r.readAsDataURL(blob);
+      });
+      const file = await Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
+      await Share.share({ files: [file.uri] });
+    },
+    // Text picked or shared in another app, now or while this app was closed.
+    onShared(fn) {
+      const take = async () => {
+        const s = await SharedText.take({});
+        if (s && (s.text || s.title)) fn(s);
+      };
+      SharedText.addListener('shared', take);
+      take();
+    }
+  };
+})();

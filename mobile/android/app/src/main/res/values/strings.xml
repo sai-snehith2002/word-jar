@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Word Jar</string>
+    <string name="title_activity_main">Word Jar</string>
+    <string name="package_name">com.wordjar.app</string>
+    <string name="custom_url_scheme">com.wordjar.app</string>
+    <string name="add_word">Add to Word Jar</string>
+</resources>

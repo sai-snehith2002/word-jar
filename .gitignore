@@ -1,0 +1,19 @@
+# Installed or built again with npm and Gradle
+node_modules/
+.kotlin/
+*.apk
+*.aab
+
+# Only for one computer
+local.properties
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private: signing keys and backups of someone's words
+*.jks
+*.keystore
+*.p12
+word-jar-backup*.json
+thrice-backup*.json

@@ -1,0 +1,8 @@
+{
+  "appId": "com.wordjar.app",
+  "appName": "Word Jar",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_stat_jar", "iconColor": "#B57A00" }
+  }
+}
