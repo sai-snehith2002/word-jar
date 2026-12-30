@@ -41,6 +41,11 @@
         .catch(e => console.warn('reminders', e));
     }, 400);
   }
+  // A time that has just passed means tomorrow, so say which day it will be.
+  function sayNextReminder() {
+    const next = Phone && state.settings.remindOn && C.reminders(state, new Date(), 2)[0];
+    if (next) toast(`Next reminder: ${niceDay(C.dayKey(next.at)).toLowerCase()} at ${next.at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.`);
+  }
   // Another tab changed the words: pick up its version, but not mid-sentence.
   window.addEventListener('storage', e => {
     if (e.key !== KEY) return;
@@ -65,6 +70,7 @@
   }
   const ICONS = {
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    two: '<circle cx="9" cy="12" r="5.6"/><circle cx="15" cy="12" r="5.6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     prev: '<path d="M19 12H5M11 6l-6 6 6 6"/>'
@@ -218,7 +224,7 @@
       <div class="acts end">${btn('still', w, 'I still know it')}${btn('forgot', w, 'I forgot', 'quiet')}</div>`;
     if (m === 'full') return `${gist}${quote(w)}<div class="acts end"><p class="dare">This word is yours.</p>
       ${onToday ? '<a class="btn" href="#/words">See it in your jar</a>' : ''}${btn('share', w, 'Share this card', onToday ? 'quiet' : '')}</div>`;
-    if (m === 'rest') return `${gist}<div class="acts end"><p class="dare">Counted today. Use it again tomorrow.</p></div>`;
+    if (m === 'rest') return `${gist}<div class="acts end"><p class="dare">${canPair(w) ? 'Counted today. Two in one can fill it once more.' : 'Counted today. Use it again tomorrow.'}</p></div>`;
     if (m === 'seal') return `<form data-form="seal" data-id="${w.id}"><label class="field"><span>What did you say?</span>
       <textarea name="sentence" class="mine" maxlength="400" rows="2" placeholder="Roughly is fine"></textarea></label><p class="err" role="alert"></p>
       <div class="acts"><button class="btn">Make it mine</button>${btn('seal-off', w, 'Not yet', 'quiet')}</div></form>`;
@@ -253,24 +259,74 @@
   }
 
   /* ---------- two in one ---------- */
-  // One card made of two words. In the deck it stands beside the words as PAIR.
+  // Its own page, opened from Today and from Collection: pick any two words, and they become one card.
   const PAIR = 'pair';
-  let paired = null;   // ids just counted together: their card stays until you move on
-  function pairNow() {
-    const done = current === PAIR && paired ? paired.map(word).filter(Boolean) : [];
-    const words = done.length === 2 ? done : C.pair(state);
-    return words && { id: PAIR, words, done: done.length === 2, hue: words[0].hue };
+  let duo = [];             // ids picked so far, at most two
+  let paired = null;        // ids just counted together: their card stays until you move on
+  let cameFrom = '#/';
+  let filled = [];          // which of those really filled up
+  const canPair = w => { const p = C.pairing(state); return p.ready && p.free.includes(w); };
+  const names = list => list.map(w => `“${w.term}”`).join(' and ');
+  // Never picks for the owner, even when only two words are left.
+  const chosen = () => { const { free, spent } = C.pairing(state); return duo.map(word).filter(w => free.includes(w) || spent.includes(w)); };
+  function pairLink() {
+    const { pair } = C.outlook(state);
+    return state.words.length ? `<a class="two-link" href="#/pair"><span class="pip" aria-hidden="true">${icon('two')}</span><b>Two in one</b>
+      <span>${pair === 'now' ? 'Pick two words' : pair ? 'Back tomorrow' : 'Needs two words'}</span></a>` : '';
+  }
+  const chip = (w, on, spent, blocked) => `<button type="button" class="chip h${w.hue} ${spent ? 'spent' : ''} ${blocked ? 'blocked' : ''}" data-do="pick-pair" data-id="${w.id}" aria-pressed="${on}" ${blocked ? 'aria-disabled="true"' : ''}>${esc(w.term)}${spent ? ' <small>Paired today</small>' : ''}</button>`;
+  // Every word being filled up that matches what is typed. Words already paired today come last.
+  // They fade only when picking one would leave nothing to fill.
+  let pairSearch = '';
+  function pairMatches() {
+    const q = pairSearch.trim().toLowerCase(), hit = w => [w.term, w.meaning, w.own].join(' ').toLowerCase().includes(q);
+    const { free, spent, ready } = C.pairing(state);
+    const found = free.concat(spent).filter(w => !duo.includes(w.id) && hit(w));
+    const blocked = !ready || (duo.length === 1 && spent.includes(word(duo[0])));
+    // A match in the word itself comes before one in its meaning.
+    if (q) found.sort((a, b) => b.term.toLowerCase().includes(q) - a.term.toLowerCase().includes(q));
+    if (found.length) return `<div class="chips">${found.map(w => chip(w, false, spent.includes(w), blocked && spent.includes(w))).join('')}</div>`;
+    if (!q) return '';
+    const other = state.words.find(w => w.term.toLowerCase().includes(q));
+    const why = other && (duo.includes(other.id) ? 'is already picked' : !other.learned ? 'has no meaning yet' : 'is already full');
+    return `<p class="hint">${other ? `“${esc(other.term)}” ${why}.` : 'No word matches that.'}</p>`;
+  }
+  // The search box and the words are always here. With two picked, their card comes first,
+  // so it stays in view however long the list is.
+  function viewPair() {
+    const { free, spent, ready } = C.pairing(state), justDone = paired ? paired.map(word).filter(Boolean) : [];
+    const done = justDone.length === 2, words = done ? justDone : chosen(), two = words.length === 2;
+    const back = `<a class="back" href="${cameFrom}">${icon('prev')} ${cameFrom === '#/words' ? 'Collection' : 'Today'}</a>`;
+    if (!two && free.length + spent.length < 2) {
+      return back + '<div class="empty"><h1>Two in one</h1><p>Say two of your words in one sentence and both fill up. You need two words with a meaning first.</p></div>';
+    }
+    const picked = !done && words.length ? `<div class="chips">${words.map(w => chip(w, true, spent.includes(w))).join('')}</div>` : '';
+    const card = two ? `<div class="deck solo">${pairCard({ id: PAIR, words, done })}</div>` : '';
+    // Writing the sentence: only the card, so the keyboard leaves room for the box and its button.
+    if (two && sealing === PAIR) return `${back}<h1>Your two words</h1>${picked}${card}`;
+    const title = done ? (ready ? 'Used two more together?' : 'Your words') : two ? 'Or choose another word'
+      : !ready ? 'Back tomorrow' : words.length ? 'And the second word?' : 'Which two did you use together?';
+    const say = !free.length ? 'All your words had their pair today. They can pair again tomorrow.'
+      : !ready ? 'Catch another word to pair with this one.'
+      : two && !done ? '' : words.length === 1 && spent.includes(words[0]) ? 'Pick one that was not paired today, so it can fill up.'
+      : free.length === 1 && !done ? `Only ${esc(names(free))} still fills up today. Pair it with any word.` : '';
+    const note = say ? `<p class="hint">${say}</p>` : '';
+    return `${back}${two && !done ? '<h1>Your two words</h1>' : ''}${two ? picked + card : ''}
+      ${two ? `<h2 class="again">${title}</h2>` : `<h1>${title}</h1>`}${note}${two ? '' : picked}
+      <label><span class="sr">Search your words</span><input id="pair-search" class="find" type="search" placeholder="Search your words" value="${esc(pairSearch)}" autocapitalize="none" autocomplete="off" enterkeyhint="done"></label>
+      <div id="pair-list">${pairMatches()}</div>`;
   }
   function pairBody(p) {
     if (p.done) {
-      const owned = p.words.filter(w => C.status(w) === 'owned');
-      return `<div class="acts end"><p class="dare">${owned.length === 2 ? 'Both words are yours.' : owned.length ? `“${esc(owned[0].term)}” is yours.` : 'Both counted. Use them again tomorrow.'}</p>
+      const owned = p.words.filter(w => C.status(w) === 'owned'), up = p.words.filter(w => filled.includes(w.id));
+      return `<div class="acts end"><p class="dare">${owned.length === 2 ? 'Both words are yours.' : owned.length ? `“${esc(owned[0].term)}” is yours.` : up.length === 2 ? 'Both counted. They can fill up this way again tomorrow.' : `${esc(names(up))} filled up.`}</p>
         ${owned.length ? `<a class="btn" href="#/words">See ${owned.length === 2 ? 'them' : 'it'} in your jar</a>` : ''}</div>`;
     }
+    const free = p.words.filter(w => C.pairing(state).free.includes(w));
     if (sealing === PAIR) return `<form data-form="seal-pair"><label class="field"><span>What did you say?</span>
       <textarea name="sentence" class="mine" maxlength="400" rows="2" placeholder="Roughly is fine"></textarea></label><p class="err" role="alert"></p>
-      <div class="acts"><button class="btn">Count both</button>${btn('pair-off', p, 'Not yet', 'quiet')}</div></form>`;
-    return `<div class="acts end"><p class="dare">Say both in one sentence and both cards fill up.</p>${btn('used-pair', p, 'I used both')}</div>`;
+      <div class="acts"><button class="btn">${free.length === 2 ? 'Count both' : 'Count it'}</button>${btn('pair-off', p, 'Not yet', 'quiet')}</div></form>`;
+    return `<div class="acts end"><p class="dare">${free.length === 2 ? 'Say both in one sentence and both cards fill up.' : `Only ${esc(names(free))} fills up. The other was already paired today.`}</p>${btn('used-pair', p, 'I used both')}</div>`;
   }
   function pairCard(p) {
     const [a, b] = p.words;
@@ -281,24 +337,25 @@
       ${half(a, `<p class="count">Two in one</p>${head(a)}`)}<span class="plus" aria-hidden="true">${icon('plus')}</span>${half(b, head(b) + pairBody(p))}</article>`;
   }
   function countPair(sentence) {
-    const words = C.pair(state);
-    if (!words) return { error: 'state' };
+    const words = chosen();
+    if (words.length < 2) return { error: 'state' };
     const old = words.map(copy), from = words.map(level);
     const r = C.logPair(words[0], words[1], sentence);
     if (r.error) return r;
     sealing = '';
-    pour = words.map((w, i) => ({ id: w.id, from: from[i] }));
+    filled = r.filled.map(w => w.id);
+    pour = words.map((w, i) => ({ id: w.id, from: from[i] })).filter(x => filled.includes(x.id));
     paired = words.map(w => w.id);
-    current = PAIR;
+    duo = [];
     r.owned.forEach(w => falling.add(w.id));
     save(); buzz(r.owned.length ? [20, 50, 40] : 15);
-    render();
+    render(); window.scrollTo(0, 0);
     focusCard();
-    toast(r.owned.length === 2 ? 'Both words are yours.' : r.owned.length ? `“${r.owned[0].term}” is yours.` : 'Both counted.', 'Undo',
+    toast(r.owned.length === 2 ? 'Both words are yours.' : r.owned.length ? `“${r.owned[0].term}” is yours.` : r.filled.length === 2 ? 'Both counted.' : `Counted for ${names(r.filled)}.`, 'Undo',
       () => {
         paired = null;
+        duo = old.map(w => w.id);   // back to the same two, still picked
         state.words = state.words.map(w => old.find(o => o.id === w.id) || w);
-        if (/^(#\/)?$/.test(location.hash)) current = PAIR;
         save(); render();
       });
     return r;
@@ -330,9 +387,6 @@
     const w = current && word(current);
     // A word just caught or just finished stays on top until you move on.
     if (w && !list.includes(w)) list.unshift(w);
-    // Two in one comes after the words still to use today, so it is easy to skip.
-    const p = pairNow();
-    if (p) list.splice(list.reduce((n, x, i) => ['fade', 'use', 'seal'].includes(mode(x)) ? i + 1 : n, 0), 0, p);
     return list;
   }
   function viewToday() {
@@ -351,24 +405,23 @@
     }
     if (!w) return h + `<div class="deck"><div class="empty"><h1>All clear</h1><p>Every word you caught is yours. Listen out for the next one.</p></div></div>`;
     const at = list.indexOf(w), next = i => list[(at + i) % list.length];
-    const first = list.find(x => x.id !== PAIR), done = first && w.id !== PAIR && mode(first) === 'rest';
+    const done = mode(list[0]) === 'rest';
     h += done ? '<p class="done">Done for today. Listen out for a new one.</p>' : '';
     h += `<div class="deck ${list.length > 1 ? 'many' : ''}">
       ${list.length > 2 ? `<div class="peek two h${next(2).hue}"></div>` : ''}${list.length > 1 ? `<div class="peek h${next(1).hue}"></div>` : ''}
-      ${w.id === PAIR ? pairCard(w) : card(w, true)}</div>`;
+      ${card(w, true)}</div>`;
     if (list.length > 1) {
       h += `<div class="move"><button type="button" class="round" data-do="turn" data-by="-1" aria-label="Previous card">${icon('prev')}</button>
         <div class="dots" role="img" aria-label="Card ${at + 1} of ${list.length}">${list.length < 11 ? list.map((x, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('') : `${at + 1} / ${list.length}`}</div>
         <button type="button" class="round" data-do="turn" data-by="1" aria-label="Next card">${icon('next')}</button></div>`;
     }
-    return h;
+    return h + pairLink();
   }
   function turn(by) {
     const before = deck(), at = before.findIndex(w => w.id === current);
     const to = before[(at + by + before.length) % before.length];
     current = to ? to.id : '';
     sealing = typing = '';
-    paired = null;
     staleToast();
     render();
     const el = page.querySelector('.card');
@@ -441,6 +494,7 @@
   function viewWords() {
     const n = state.words.filter(w => C.status(w) === 'owned').length;
     return `<h1>${n ? `${plural(n, 'word')} ${n === 1 ? 'is' : 'are'} yours` : 'Your first full card lands here'}</h1>
+      ${pairLink()}
       ${jar(n)}
       ${state.words.length > 9 ? `<label class="field"><span class="sr">Search your words</span><input id="search" type="search" placeholder="Search" value="${esc(search)}"></label>` : ''}
       <div id="groups">${groups()}</div>`;
@@ -449,7 +503,7 @@
   /* ---------- one word ---------- */
   function viewWord(w) {
     const uses = w.uses.map((u, i) => `<li>${u.sentence ? `<p class="mine">${esc(u.sentence)}</p>` : ''}
-      <div class="use"><span class="soft">${u.sentence ? '' : 'Used '}${esc(u.sentence ? niceDay(u.day) : niceDay(u.day).replace(/^(To|Yes)/, x => x.toLowerCase()))}${u.where ? `, ${esc(u.where.toLowerCase().replace('linkedin', 'LinkedIn'))}` : ''}</span>
+      <div class="use"><span class="soft">${u.sentence ? '' : 'Used '}${esc(u.sentence ? niceDay(u.day) : niceDay(u.day).replace(/^(To|Yes)/, x => x.toLowerCase()))}${u.duo ? ', two in one' : ''}${u.where ? `, ${esc(u.where.toLowerCase().replace('linkedin', 'LinkedIn'))}` : ''}</span>
       <button type="button" class="link" data-do="remove-use" data-id="${w.id}" data-i="${i}" aria-label="Remove use ${i + 1}">Remove</button></div></li>`).join('');
     return `<a class="back" href="#/words">${icon('prev')} Collection</a><div class="deck solo">${card(w, false)}</div>
       <div class="about">${w.own && w.learned && mode(w) !== 'fade' ? `<p>${esc(w.meaning)}</p>` : ''}
@@ -488,9 +542,9 @@
     const clock = new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     return [
       ['Fill a card', o.use.length ? `Ready now: ${o.use.map(name).join(', ')}` : o.usedToday ? 'Done for today. Again tomorrow' : state.words.some(w => !w.learned) ? 'Pick a meaning first' : 'Catch a word first', o.use.length,
-        'Use a word in real life, then tap “I used it”. It counts once a day, and the third use makes the word yours.'],
-      ['Two in one', o.pair === 'now' ? 'Ready now' : o.pair ? 'Tomorrow' : 'Needs two words to use', o.pair === 'now',
-        'Say two of your words in one sentence and both fill up. It shows on Today when two words are not used yet that day. Swipe past them to find it.'],
+        'Use a word in real life, then tap “I used it”. That counts once a day, and Two in one can add one more. The third use makes the word yours.'],
+      ['Two in one', o.pair === 'now' ? 'Ready now' : o.pair ? 'Back tomorrow' : 'Needs two words with a meaning', o.pair === 'now',
+        'Say two of your words in one sentence and both fill up, even if you already used them today. Each word fills up this way once a day. After that it can still be the partner of another word. Open it from Today or Collection and pick the two.'],
       ['Your jar', o.owned ? `${plural(o.owned, 'word')} in it` : soonest(o.nextFull), o.owned,
         'Each finished word drops into the jar in Collection. Tap a ball to open its word. Tap the glass to shake it.'],
       ['Share a card', o.owned ? 'Ready now' : soonest(o.nextFull), o.owned,
@@ -498,7 +552,7 @@
       ['Guess the meaning', o.fading.length ? `Ready now: ${o.fading.map(name).join(', ')}` : o.nextFade ? `${name(o.nextFade)}: ${on(o.nextFade.checkOn)}` : soonest(o.firstFade), o.fading.length,
         'A finished word fades after 7, 30 and 90 days. Pick its meaning from three to bring the colour back. Until you have learned three words, it just asks if you still know it.'],
       Phone ? ['Daily reminder', state.settings.remindOn ? `On: every day at ${clock}` : 'Off. Turn it on in Settings', state.settings.remindOn,
-        'A notification with one of your words. On days when you have used them all, it stays quiet.']
+        'One notification a day, at the time you set, with one of your words.']
         : ['Daily reminder', 'Set it up in Settings', false, 'Your own calendar reminds you every day to use a word.']
     ].concat(Phone ? [['Add from other apps', 'Any time', true, 'Select a word in another app, such as Chrome, and choose “Add to Word Jar”. Share works too.']] : []);
   }
@@ -521,8 +575,10 @@
     let tab = 'today', view = 'today';
     if (name === 'words') { tab = view = 'words'; page.innerHTML = viewWords(); }
     else if (name === 'more') { tab = view = 'more'; page.innerHTML = viewMore(); }
+    else if (name === 'pair') { tab = cameFrom === '#/words' ? 'words' : 'today'; view = 'two'; page.innerHTML = viewPair(); }
     else if (name === 'word' && w) { tab = 'words'; view = 'word'; page.innerHTML = viewWord(w); }
     else page.innerHTML = viewToday();
+    if (view === 'today' || view === 'words') cameFrom = view === 'words' ? '#/words' : '#/';
     page.className = view;
     document.querySelectorAll('[data-tab]').forEach(a => {
       if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -533,7 +589,7 @@
   }
   window.addEventListener('hashchange', () => {
     current = sealing = typing = editing = '';
-    paired = null;
+    paired = null; duo = []; pairSearch = '';
     staleToast();
     render(); window.scrollTo(0, 0); page.focus({ preventScroll: true });
   });
@@ -542,7 +598,7 @@
   document.addEventListener('visibilitychange', () => {
     const today = C.dayKey(new Date());
     if (document.hidden || drawnOn === today) return;
-    drawnOn = today; current = ''; render();
+    drawnOn = today; current = ''; paired = null; duo = []; pairSearch = ''; render();
   });
 
   /* ---------- actions ---------- */
@@ -569,7 +625,7 @@
     save(); buzz(10);
     if (isNew && !location.hash.startsWith('#/word/')) redrawCard(w.id, true); else render();
     if (!isNew) toast('Meaning changed.');
-    if (isNew) toast(C.today(state).deck.includes(w) ? 'Saved. Now go and use it.' : 'Saved. It joins Today when a card fills up.');
+    if (isNew) toast('Saved. Now go and use it.');
   }
   // The picture shows only what the card itself shows.
   let sharing = false;   // a second tap while the menu is opening does nothing
@@ -633,7 +689,8 @@
       const items = C.parseList(v.list);
       if (!items.length) { err.textContent = 'Paste at least one word.'; return; }
       let added = 0;
-      items.forEach(i => { if (!C.addWord(state, i.term.slice(0, 80), i.heard).existed) added++; });
+      // `listed`: these come into Today a few at a time, unlike a word caught on its own.
+      items.forEach(i => { const r = C.addWord(state, i.term.slice(0, 80), i.heard); if (!r.existed) { r.word.listed = true; added++; } });
       save(); render();
       const skipped = items.length - added;
       toast(`Added ${plural(added, 'word')}.${skipped ? ` ${skipped} already there.` : ''}`, 'Go to Today', () => go('#/'));
@@ -652,9 +709,23 @@
     const w = word(b.dataset.id), act = b.dataset.do;
     if (act === 'turn') { turn(+b.dataset.by); return; }
     if (act === 'used-pair') {
-      const words = C.pair(state);
-      if (words && words.some(C.needsSentence)) { sealing = PAIR; render(); page.querySelector('.pair textarea').focus(); }
+      if (chosen().some(w => canPair(w) && C.needsSentence(w))) { sealing = PAIR; render(); page.querySelector('.pair textarea').focus(); }
       else if (countPair('').error) render();
+      return;
+    }
+    if (act === 'pick-pair') {
+      const id = b.dataset.id, searched = !!pairSearch;
+      if (b.classList.contains('blocked')) { toast(duo.length ? 'Both were already paired today. Pick one that was not.' : `“${w.term}” was already paired today. It can fill up this way again tomorrow.`); return; }
+      paired = null; sealing = pairSearch = '';
+      const spent = x => C.pairing(state).spent.some(y => y.id === x);
+      // A third word takes the second one's place, unless that would leave nothing to fill.
+      if (duo.includes(id)) duo = duo.filter(x => x !== id);
+      else duo = (duo.length === 2 && spent(id) && spent(duo[0]) ? duo.slice(1) : duo.slice(0, 1)).concat(id);
+      staleToast(); render(); window.scrollTo(0, 0);
+      // Found by typing: keep the keyboard up for the second word.
+      const box = page.querySelector('#pair-search'), el = page.querySelector(`.chip[data-id="${id}"]`);
+      if (box && searched && duo.length < 2) box.focus({ preventScroll: true });
+      else if (el) el.focus({ preventScroll: true }); else focusCard();
       return;
     }
     if (act === 'pair-off') { sealing = ''; render(); focusCard(); return; }
@@ -709,16 +780,26 @@
     const err = t.form && t.form.querySelector('.err');
     if (err) err.textContent = '';
     if (t.name === 'term') draft.term = t.value;
+    if (t.id === 'pair-search') { pairSearch = t.value; document.getElementById('pair-list').innerHTML = pairMatches(); }
     if (t.id === 'search') { search = t.value; document.getElementById('groups').innerHTML = groups(); document.getElementById('jar').hidden = !!search.trim(); }
+  });
+
+  // Enter picks the first match.
+  page.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.id !== 'pair-search') return;
+    e.preventDefault();   // or the same key press would also tap the word that gets the focus, and drop it
+    const first = pairSearch.trim() && page.querySelector('#pair-list .chip:not(.blocked)');
+    if (first) first.click(); else e.target.blur();
   });
 
   page.addEventListener('change', async e => {
     const t = e.target;
-    if (t.id === 'remind-at' && t.value) { state.settings.remindAt = t.value; save(); }
+    if (t.id === 'remind-at' && t.value) { state.settings.remindAt = t.value; save(); sayNextReminder(); }
     if (t.id === 'remind-on') {
       const ok = !t.checked || await Phone.allowed().catch(() => false);
       if (!ok) { t.checked = false; toast('Notifications are off for Word Jar. Allow them in your phone’s settings.'); }
       state.settings.remindOn = t.checked; save();
+      if (ok) sayNextReminder();
     }
     if (t.id !== 'import' || !t.files[0]) return;
     try {

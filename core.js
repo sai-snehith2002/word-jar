@@ -86,33 +86,36 @@
     if (!w.learned) w.learned = dayKey(now || new Date());
   }
 
-  // One use per word per day: three uses on three days stick better.
-  const usedOn = (w, day) => w.uses.some(u => u.day === day);
+  // A word counts once a day on its own and once more in Two in one (`duo`),
+  // so three uses still take at least two days.
+  const usedOn = (w, day, duo) => w.uses.some(u => u.day === day && !!u.duo === !!duo);
 
   // The third use is sealed with the sentence you said. Winning back a
   // forgotten word (a fourth use or later) is a single tap.
   const needsSentence = w => w.uses.length + 1 === TARGET;
 
-  function logUse(w, sentence, now) {
+  function logUse(w, sentence, now, duo) {
     now = now || new Date();
     const day = dayKey(now);
     if (!w.learned) return { error: 'meaning' };
-    if (usedOn(w, day)) return { error: 'day' };
+    if (usedOn(w, day, duo)) return { error: 'day' };
     if (needsSentence(w) && !clean(sentence)) return { error: 'sentence' };
-    w.uses.push({ day, sentence: clean(sentence), where: '' });
+    w.uses.push(Object.assign({ day, sentence: clean(sentence), where: '' }, duo ? { duo: true } : null));
     const owned = w.uses.length >= w.target;
     if (owned) w.checkOn = dayKey(addDays(now, CHECK_DAYS[Math.min(w.checkStage, CHECK_DAYS.length - 1)]));
     return { owned };
   }
 
-  // Two in one: one real sentence with both words counts once for each, or for neither.
+  // Two in one: one real sentence with two words. Each word fills this way once a day, so a
+  // word already paired today can be the partner again but only the other one counts.
   function logPair(a, b, sentence, now) {
     now = now || new Date();
     const both = [a, b];
     if (a === b || both.some(w => status(w) !== 'inplay')) return { error: 'state' };
-    if (both.some(w => usedOn(w, dayKey(now)))) return { error: 'day' };
-    if (both.some(needsSentence) && !clean(sentence)) return { error: 'sentence' };
-    return { owned: both.filter(w => logUse(w, sentence, now).owned) };
+    const filled = both.filter(w => !usedOn(w, dayKey(now), true));
+    if (!filled.length) return { error: 'day' };
+    if (filled.some(needsSentence) && !clean(sentence)) return { error: 'sentence' };
+    return { filled, owned: filled.filter(w => logUse(w, sentence, now, true).owned) };
   }
 
   function removeUse(w, index) {
@@ -136,47 +139,51 @@
 
   const isFading = (w, now) => status(w) === 'owned' && !!w.checkOn && w.checkOn <= dayKey(now || new Date());
 
-  // What Today shows, in order: faded cards, cards to use, words that still
-  // need a meaning (only when there is room), then cards already used today.
+  // Today shows every word being filled up: the ones still to use first, the ones
+  // already used today last. ACTIVE only holds back new words, so a long pasted list
+  // comes in gently. Words caught one by one today always show, and at least one
+  // word from the list is offered each day.
   function today(state, now) {
     now = now || new Date();
     const key = dayKey(now);
     const by = s => state.words.filter(w => status(w) === s);
-    // Closest to full first, then oldest, so the same three stay until finished.
     const active = by('inplay').sort((a, b) => (a.target - a.uses.length) - (b.target - b.uses.length) ||
-      (a.learned < b.learned ? -1 : a.learned > b.learned ? 1 : 0)).slice(0, ACTIVE);
+      (a.learned < b.learned ? -1 : a.learned > b.learned ? 1 : 0));   // closest to full first, then oldest
     const fading = by('owned').filter(w => isFading(w, now));
     const fresh = active.filter(w => !usedOn(w, key));
     const rested = active.filter(w => usedOn(w, key));
-    const meet = by('waiting').slice(0, ACTIVE - active.length);
+    const caught = w => !w.listed && w.added === key, waiting = by('waiting');
+    const just = waiting.filter(caught);
+    const room = Math.max(ACTIVE - active.length, active.some(w => w.learned === key) ? 0 : 1) - just.length;
+    const meet = just.concat(waiting.filter(w => !caught(w)).slice(0, Math.max(0, room)));
     return { fading, fresh, meet, rested, deck: [].concat(fading, fresh, meet, rested) };
   }
 
-  // The two words for today's Two in one: both still to be used today. With three
-  // to choose from, a different one sits out each day.
-  function pair(state, now) {
-    now = now || new Date();
-    const ready = today(state, now).fresh;
-    if (ready.length < 3) return ready.length === 2 ? ready : null;
-    const day = Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
-    const out = ready.map(w => w.id).sort()[day % ready.length];
-    return ready.filter(w => w.id !== out).slice(0, 2);
+  // The words for Two in one: `free` ones fill up, `spent` ones had their pair today and can
+  // only be a partner. `ready` when some pair would still count.
+  function pairing(state, now) {
+    const key = dayKey(now || new Date()), t = today(state, now), all = t.fresh.concat(t.rested);
+    const free = all.filter(w => !usedOn(w, key, true)), spent = all.filter(w => !free.includes(w));
+    return { free, spent, ready: free.length > 0 && all.length > 1 };
   }
 
-  // When each feature will next show up for these words. The "?" pop-up puts it in words.
+  // When each feature shows up for these words, for the "?" pop-up.
   function outlook(state, now) {
     now = now || new Date();
     const key = dayKey(now), by = s => state.words.filter(w => status(w) === s), first = list => list.sort()[0] || '';
-    const owned = by('owned');
-    // One use a day: a word used today can go on tomorrow at the earliest.
-    const full = by('inplay').map(w => dayKey(addDays(now, w.target - w.uses.length - (usedOn(w, key) ? 0 : 1))))
-      .concat(by('waiting').map(() => dayKey(addDays(now, TARGET - 1))));
+    const owned = by('owned'), going = by('inplay').concat(by('waiting'));
+    // The soonest day a word can be full: once a day on its own, once more with a partner.
+    const full = going.map(w => {
+      const left = w.target - w.uses.length;
+      const now0 = (usedOn(w, key) ? 0 : 1) + (!usedOn(w, key, true) && going.length > 1 ? 1 : 0);
+      return dayKey(addDays(now, left <= now0 ? 0 : Math.ceil((left - now0) / (going.length > 1 ? 2 : 1))));
+    });
     const later = owned.filter(w => w.checkOn && !isFading(w, now)).sort((a, b) => a.checkOn < b.checkOn ? -1 : 1);
     const nextFull = first(full);
     const [y, m, d] = nextFull.split('-').map(Number);
     return {
       use: today(state, now).fresh, usedToday: by('inplay').some(w => usedOn(w, key)),
-      pair: pair(state, now) ? 'now' : pair(state, addDays(now, 1)) ? 'tomorrow' : '',
+      pair: pairing(state, now).ready ? 'now' : pairing(state, addDays(now, 1)).ready ? 'tomorrow' : '',
       owned: owned.length, nextFull,
       fading: owned.filter(w => isFading(w, now)), nextFade: later[0] || null,
       firstFade: nextFull ? dayKey(addDays(new Date(y, m - 1, d), CHECK_DAYS[0])) : ''
@@ -236,7 +243,7 @@
       n.term = clean(w.term);
       delete n.audio;   // older words kept a sound link
       n.uses = (Array.isArray(w.uses) ? w.uses : []).filter(u => u && u.day)
-        .map(u => ({ day: String(u.day), sentence: clean(u.sentence), where: clean(u.where) }));
+        .map(u => Object.assign({ day: String(u.day), sentence: clean(u.sentence), where: clean(u.where) }, u.duo ? { duo: true } : null));
       n.target = Math.max(1, parseInt(w.target, 10) || TARGET);
       n.checkStage = Math.max(0, parseInt(w.checkStage, 10) || 0);
       n.hue = Number.isInteger(w.hue) && w.hue >= 0 && w.hue < HUES ? w.hue : i % HUES;
@@ -273,8 +280,9 @@
       const t = today(state, at);
       const list = t.fading.concat(t.fresh, t.meet);
       if (!list.length) {
-        if (t.rested.length) continue;
-        out.push({ at, title: 'Heard a new word lately?', body: 'Catch it before you forget it.' });
+        // Still one a day, so silence never looks like a broken reminder.
+        out.push(t.rested.length ? { at, title: 'You used all your words today', body: 'Heard a new one? Catch it before you forget it.' }
+          : { at, title: 'Heard a new word lately?', body: 'Catch it before you forget it.' });
         continue;
       }
       const w = list[i % list.length];
@@ -390,7 +398,7 @@
   }
 
   const api = { TARGET, CHECK_DAYS, ACTIVE, HUES, dayKey, addDays, clean, newState, status, find, addWord, parseList, parseShared,
-    learn, usedOn, needsSentence, logUse, logPair, removeUse, answerCheck, isFading, today, pair, outlook, dare, gist, quiz, normalise, merge, reminders, calendarFile,
+    learn, usedOn, needsSentence, logUse, logPair, removeUse, answerCheck, isFading, today, pairing, outlook, dare, gist, quiz, normalise, merge, reminders, calendarFile,
     plain, short, readWiktionary, readDictionary, readWikipedia, rankMeanings, spellings, ENOUGH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;

@@ -6,6 +6,7 @@
   if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) { window.Phone = null; return; }
   const { LocalNotifications, Filesystem, Share, SharedText } = cap.Plugins;
   const SLOTS = 30;   // one notification per day, planned this far ahead
+  const CHANNEL = { id: 'reminder', name: 'Daily reminder', description: 'One of your words, once a day', importance: 4, vibration: true };
 
   window.Phone = {
     SLOTS,
@@ -18,9 +19,13 @@
     async plan(list) {
       await LocalNotifications.cancel({ notifications: Array.from({ length: SLOTS }, (x, i) => ({ id: i + 1 })) });
       if (!list.length) return;
+      await LocalNotifications.createChannel(CHANNEL);
+      // On time needs an exact alarm: Android may hold any other kind for an hour, and opening
+      // the app in that hour planned the day away. Asking for one without leave opens a settings page.
+      const exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
       await LocalNotifications.schedule({ notifications: list.map((n, i) => ({
-        id: i + 1, title: n.title, body: n.body, schedule: { at: n.at, allowWhileIdle: true },
-        isExactNotification: false   // a few minutes late is fine, and needs no extra permission
+        id: i + 1, title: n.title, body: n.body, channelId: CHANNEL.id,
+        schedule: { at: n.at, allowWhileIdle: true }, isExactNotification: exact
       })) });
     },
     onReminderTap(fn) { LocalNotifications.addListener('localNotificationActionPerformed', fn); },

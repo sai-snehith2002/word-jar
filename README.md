@@ -6,7 +6,8 @@ Every word is a card. Type the word, tap the meaning that fits, then tap
 "I used it" each time you use it in real life. Each use fills a third of the card.
 On the third you write down what you said, and the card joins your collection.
 Full cards fade after 7, 30 and 90 days until you pick their meaning from three choices.
-When two words are ready, Two in one dares you to say both in one sentence and fills both.
+A word counts once a day. Two in one adds one more: say any two of your words in
+one sentence, pick them from Today or Collection, and both fill.
 The **?** at the top explains each feature and when it will show up for your words.
 Every full card is also a ball in your jar, and can be shared as a picture.
 

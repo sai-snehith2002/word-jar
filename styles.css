@@ -67,8 +67,11 @@ main.words { max-width: 920px; }
 
 /* The deck */
 /* The card fills the screen, and grows if its text needs more room. */
-.deck { position: relative; flex: none; display: flex; min-height: clamp(400px, 100vh - 250px, 560px); min-height: clamp(400px, 100dvh - 250px, 560px); margin-top: 16px; }
-.deck.many { margin-bottom: 18px; min-height: clamp(380px, 100vh - 285px, 560px); min-height: clamp(380px, 100dvh - 285px, 560px); }
+.deck { position: relative; flex: none; display: flex; min-height: clamp(360px, 100vh - 314px, 560px); min-height: clamp(360px, 100dvh - 314px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); margin-top: 16px; }
+.deck.many { margin-bottom: 18px; min-height: clamp(312px, 100vh - 352px, 560px); min-height: clamp(312px, 100dvh - 352px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
+/* The "Done for today" line above takes 40px of that. */
+.done + .deck { min-height: clamp(320px, 100vh - 354px, 560px); min-height: clamp(320px, 100dvh - 354px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
+.done + .deck.many { min-height: clamp(312px, 100vh - 392px, 560px); min-height: clamp(312px, 100dvh - 392px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
 .deck.solo { min-height: 420px; }
 .peek { position: absolute; inset: 40px 14px -9px; border-radius: 26px; background: var(--full); }
 .peek.two { inset: 40px 28px -18px; opacity: .55; }
@@ -102,6 +105,24 @@ main.words { max-width: 920px; }
 .pair .gist { margin-top: 6px; font-size: 17px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .plus { position: relative; z-index: 1; flex: none; margin: -18px auto; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--deep); color: var(--pale); }
 .plus .icon { width: 20px; height: 20px; }
+.two-link { display: flex; align-items: center; gap: 12px; min-height: 52px; margin-top: 12px; padding: 6px 20px 6px 8px; border: 1.5px solid var(--line); border-radius: 26px; background: var(--panel); text-decoration: none; }
+.two-link span:last-child { margin-left: auto; color: var(--soft); font-size: 15.5px; }
+.pip { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--text); color: var(--page); }
+main.words .two-link { width: 100%; max-width: 420px; margin: 16px auto 0; }
+main.two .deck { min-height: 350px; }
+main.two h1 { font-size: 25px; margin-top: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+.chip { max-width: 100%; min-height: 46px; padding: 8px 18px; border: 2px solid transparent; border-radius: 23px; background: var(--pale); color: var(--deep); font-weight: 700; text-align: left; overflow-wrap: anywhere; touch-action: manipulation; }
+.chip[aria-pressed="true"] { background: var(--full); border-color: var(--deep); }
+.chip[aria-pressed="true"]::before { content: "✓ "; }
+.find { width: 100%; height: 50px; margin-top: 14px; padding: 0 20px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 25px; }
+.find::placeholder { color: var(--soft); opacity: 1; }
+.find:focus { outline: none; border-color: var(--text); }
+.again { margin-top: 28px; }
+.chip.blocked { opacity: .6; font-weight: 400; }
+.chip small { margin-left: 8px; font-size: 14px; font-weight: 400; }
+.hint { color: var(--soft); margin-top: 18px; }
+.again + .hint, h1 + .hint { margin-top: 8px; }
 .faded .fill { opacity: .3; }
 .card.faded, .tile.faded { box-shadow: inset 0 0 0 2px var(--full); }
 
@@ -205,7 +226,7 @@ main.more .credit { padding-top: 20px; }
   nav { position: fixed; inset: auto 0 0 0; z-index: 4; gap: 0; background: var(--page); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   nav a { flex: 1; text-align: center; padding: 16px 0; }
   /* While writing, the keyboard needs the room and the tabs would cover the button. */
-  body:has(main form:focus-within) nav { display: none; }
+  body:has(main form:focus-within) nav, body:has(#pair-search:focus) nav { display: none; }
   .card form { scroll-margin-bottom: 18px; }
   #toast { bottom: auto; top: calc(8px + env(safe-area-inset-top)); }
 }
