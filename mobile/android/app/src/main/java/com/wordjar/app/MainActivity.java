@@ -14,7 +14,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
-        // Back closes the "How it works" pop-up, returns to the previous screen, and leaves the app from Today.
+        // Back closes the "How it works" pop-up, empties the search, returns to the previous screen, and leaves the app from Today.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {

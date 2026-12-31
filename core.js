@@ -139,11 +139,10 @@
 
   const isFading = (w, now) => status(w) === 'owned' && !!w.checkOn && w.checkOn <= dayKey(now || new Date());
 
-  // Today shows every word being filled up: the ones still to use first, the ones
-  // already used today last. ACTIVE only holds back new words, so a long pasted list
-  // comes in gently. Words caught one by one today always show, and at least one
-  // word from the list is offered each day.
-  function today(state, now) {
+  // Every word that wants something: fading ones, ones to use, ones to meet, and those already used
+  // today. Two in one, the reminders and the "?" pop-up work from this, not from the Today screen.
+  // ACTIVE only holds back new words, so a long pasted list comes in a few at a time.
+  function lineup(state, now) {
     now = now || new Date();
     const key = dayKey(now);
     const by = s => state.words.filter(w => status(w) === s);
@@ -159,10 +158,29 @@
     return { fading, fresh, meet, rested, deck: [].concat(fading, fresh, meet, rested) };
   }
 
+  // The Today screen: only words added today or used today, the ones still to do first.
+  // Everything else waits in the collection.
+  function today(state, now) {
+    const key = dayKey(now || new Date());
+    const list = state.words.filter(w => w.added === key || w.uses.some(u => u.day === key));
+    const rank = w => status(w) === 'owned' ? 3 : usedOn(w, key) ? 2 : w.learned ? 0 : 1;
+    return list.sort((a, b) => rank(a) - rank(b));
+  }
+
+  // Words that match what is typed: in the word itself first, then in its meaning.
+  // `deep` also looks in where it was heard and in the owner's sentences.
+  function search(words, text, deep) {
+    const q = clean(text).toLowerCase(), has = list => list.some(t => String(t || '').toLowerCase().includes(q));
+    if (!q) return words.slice();
+    const named = words.filter(w => has([w.term]));
+    return named.concat(words.filter(w => !named.includes(w) &&
+      has([w.meaning, w.own].concat(deep ? [w.heard].concat(w.uses.map(u => u.sentence)) : []))));
+  }
+
   // The words for Two in one: `free` ones fill up, `spent` ones had their pair today and can
   // only be a partner. `ready` when some pair would still count.
   function pairing(state, now) {
-    const key = dayKey(now || new Date()), t = today(state, now), all = t.fresh.concat(t.rested);
+    const key = dayKey(now || new Date()), t = lineup(state, now), all = t.fresh.concat(t.rested);
     const free = all.filter(w => !usedOn(w, key, true)), spent = all.filter(w => !free.includes(w));
     return { free, spent, ready: free.length > 0 && all.length > 1 };
   }
@@ -182,7 +200,7 @@
     const nextFull = first(full);
     const [y, m, d] = nextFull.split('-').map(Number);
     return {
-      use: today(state, now).fresh, usedToday: by('inplay').some(w => usedOn(w, key)),
+      use: lineup(state, now).fresh, usedToday: by('inplay').some(w => usedOn(w, key)),
       pair: pairing(state, now).ready ? 'now' : pairing(state, addDays(now, 1)).ready ? 'tomorrow' : '',
       owned: owned.length, nextFull,
       fading: owned.filter(w => isFading(w, now)), nextFade: later[0] || null,
@@ -277,7 +295,7 @@
     for (let i = 0; i < days; i++) {
       const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, h, m);
       if (at <= now) continue;
-      const t = today(state, at);
+      const t = lineup(state, at);
       const list = t.fading.concat(t.fresh, t.meet);
       if (!list.length) {
         // Still one a day, so silence never looks like a broken reminder.
@@ -286,9 +304,9 @@
         continue;
       }
       const w = list[i % list.length];
-      out.push(t.fading.includes(w) ? { at, title: `Do you still know “${w.term}”?`, body: 'Its colour is fading.' }
-        : t.meet.includes(w) ? { at, title: `What does “${w.term}” mean?`, body: 'You caught it. Now pick its meaning.' }
-        : { at, title: `Did you use “${w.term}” today?`, body: dare(w, at) });
+      out.push(t.fading.includes(w) ? { at, id: w.id, title: `Do you still know “${w.term}”?`, body: 'Its colour is fading.' }
+        : t.meet.includes(w) ? { at, id: w.id, title: `What does “${w.term}” mean?`, body: 'You caught it. Now pick its meaning.' }
+        : { at, id: w.id, title: `Did you use “${w.term}” today?`, body: dare(w, at) });
     }
     return out;
   }
@@ -398,7 +416,7 @@
   }
 
   const api = { TARGET, CHECK_DAYS, ACTIVE, HUES, dayKey, addDays, clean, newState, status, find, addWord, parseList, parseShared,
-    learn, usedOn, needsSentence, logUse, logPair, removeUse, answerCheck, isFading, today, pairing, outlook, dare, gist, quiz, normalise, merge, reminders, calendarFile,
+    learn, usedOn, needsSentence, logUse, logPair, removeUse, answerCheck, isFading, lineup, today, search, pairing, outlook, dare, gist, quiz, normalise, merge, reminders, calendarFile,
     plain, short, readWiktionary, readDictionary, readWikipedia, rankMeanings, spellings, ENOUGH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;

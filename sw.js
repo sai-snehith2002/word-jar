@@ -1,6 +1,6 @@
 // Keeps the app opening without internet. It answers from the saved copy and
 // refreshes that copy in the background, so an update shows on the next open.
-const CACHE = 'word-jar-17';
+const CACHE = 'word-jar-19';
 const FILES = ['./', 'index.html', 'styles.css', 'core.js', 'jar.js', 'picture.js', 'phone.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'fonts/andika-400.woff2', 'fonts/andika-700.woff2', 'fonts/kalam-400.woff2'];
 

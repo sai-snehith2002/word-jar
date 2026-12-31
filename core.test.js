@@ -49,7 +49,7 @@ test('full cards fade later each time, and a miss needs one fresh use', () => {
   fill(w, [1, 2, 3]);
   assert.equal(C.isFading(w, D(9)), false);
   assert.equal(C.isFading(w, D(10)), true);
-  assert.equal(C.today(s, D(10)).deck[0], w);
+  assert.equal(C.lineup(s, D(10)).deck[0], w);
   C.answerCheck(w, true, D(10));
   assert.equal(w.checkOn, '2027-02-09');
   C.answerCheck(w, false, D(11));
@@ -58,29 +58,45 @@ test('full cards fade later each time, and a miss needs one fresh use', () => {
   assert.equal(C.logUse(w, '', D(11)).owned, true);
 });
 
-test('today shows every word being filled up, and used ones go last', () => {
+test('every word being filled up is in line, and used ones go last', () => {
   const s = C.newState();
   const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((t, i) => learned(s, t, i + 1));
-  assert.deepEqual(C.today(s, D(5)).deck, [a, b, c, d]);
+  assert.deepEqual(C.lineup(s, D(5)).deck, [a, b, c, d]);
   C.logUse(b, '', D(5));
-  assert.deepEqual(C.today(s, D(5)).deck, [a, c, d, b], 'used today goes last');
-  assert.deepEqual(C.today(s, D(6)).deck, [b, a, c, d], 'closest to full goes first');
-  // Three words used today, then a fourth is learned: it must not hide in the collection.
+  assert.deepEqual(C.lineup(s, D(5)).deck, [a, c, d, b], 'used today goes last');
+  assert.deepEqual(C.lineup(s, D(6)).deck, [b, a, c, d], 'closest to full goes first');
+  // Three words used today, then a fourth is learned: it must not be skipped.
   [a, c, d].forEach(w => C.logUse(w, '', D(5)));
   const { word: e } = C.addWord(s, 'at harness', '', D(5));
-  assert.equal(C.today(s, D(5)).deck[0], e, 'just caught, no meaning yet');
+  assert.equal(C.lineup(s, D(5)).deck[0], e, 'just caught, no meaning yet');
   C.learn(e, { meaning: 'typed by hand' }, D(5));
-  assert.deepEqual(C.today(s, D(5)).fresh, [e]);
+  assert.deepEqual(C.lineup(s, D(5)).fresh, [e]);
   assert.match(C.reminders(s, D(5), 1)[0].title, /at harness/);
 });
 
+test('today shows only words added or used today', () => {
+  const s = C.newState();
+  const [old, used, last] = ['old', 'used', 'last'].map(t => learned(s, t, 1));
+  C.addWord(s, 'no meaning', '', D(1));
+  assert.deepEqual(C.today(s, D(5)), [], 'nothing done yet today');
+  C.logUse(used, '', D(5));
+  C.logUse(last, '', D(3)); C.logUse(last, '', D(4)); C.logUse(last, 'the last one', D(5));
+  const fresh = C.addWord(s, 'fresh', '', D(5)).word;
+  assert.deepEqual(C.today(s, D(5)), [fresh, used, last], 'a word finished today stays too');
+  C.logPair(old, used, '', D(5));
+  assert.deepEqual(C.today(s, D(5)), [old, fresh, used, last], 'a Two in one use counts, and old can still be used alone');
+  C.removeUse(old, 0);
+  assert.ok(!C.today(s, D(5)).includes(old));
+  assert.deepEqual(C.today(s, D(6)), [], 'a new day starts empty');
+  assert.equal(C.pairing(s, D(6)).free.length, 2, 'and Two in one still has every word');
+});
 test('a pasted list comes in a few at a time, but never stops', () => {
   const s = C.newState();
   const a = learned(s, 'a', 1);
   ['p', 'q', 'r'].forEach(t => { C.addWord(s, t, '', D(1)).word.listed = true; });
-  const names = n => C.today(s, D(n)).deck.map(w => w.term).join('');
+  const names = n => C.lineup(s, D(n)).deck.map(w => w.term).join('');
   assert.equal(names(1), 'apq');
-  assert.equal(C.today(s, D(1)).fresh[0], a);
+  assert.equal(C.lineup(s, D(1)).fresh[0], a);
   ['b', 'c'].forEach(t => learned(s, t, 1));
   assert.equal(names(1), 'abc', 'enough for today');
   assert.equal(names(2), 'abcp', 'one more the next day');
@@ -93,6 +109,17 @@ test('the dare holds all day and matches how full the card is', () => {
   assert.equal(C.dare(w, D(1)), C.dare(w, D(1)));
   C.logUse(w, '', D(1));
   assert.match(C.dare(w, D(2)), /^Two more/);
+});
+
+test('search finds the word itself first, then its meaning, then what was said', () => {
+  const s = C.newState();
+  const add = (term, meaning) => { const { word } = C.addWord(s, term, '', D(1)); C.learn(word, { meaning }, D(1)); return word; };
+  const moat = add('Moat', 'what protects a business'), biz = add('business case', 'a reason to spend'), churn = add('churn', 'customers leaving');
+  C.logUse(churn, 'Our business has churn', D(2));
+  assert.deepEqual(C.search(s.words, ' BUSINESS ', true), [biz, moat, churn]);
+  assert.deepEqual(C.search(s.words, 'business'), [biz, moat], 'sentences only when asked');
+  assert.deepEqual(C.search(s.words, 'zzz', true), []);
+  assert.deepEqual(C.search(s.words, '  '), s.words);
 });
 
 test('any two words can pair while one of them has not paired today', () => {
@@ -169,6 +196,7 @@ test('there is one reminder every day, and it names a word when one is left', ()
   const list = C.reminders(s, D(1), 3);          // D is 10:00, reminders are at 20:30
   assert.equal(list.length, 3);
   assert.match(list[0].title, /moat/);
+  assert.equal(list[0].id, w.id, 'a tap opens that word');
   assert.deepEqual([list[0].at.getDate(), list[0].at.getHours(), list[0].at.getMinutes()], [1, 20, 30]);
   C.logUse(w, '', D(1));
   const after = C.reminders(s, D(1), 3);

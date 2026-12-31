@@ -24,11 +24,12 @@
       // the app in that hour planned the day away. Asking for one without leave opens a settings page.
       const exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
       await LocalNotifications.schedule({ notifications: list.map((n, i) => ({
-        id: i + 1, title: n.title, body: n.body, channelId: CHANNEL.id,
+        id: i + 1, title: n.title, body: n.body, channelId: CHANNEL.id, extra: { word: n.id || '' },
         schedule: { at: n.at, allowWhileIdle: true }, isExactNotification: exact
       })) });
     },
-    onReminderTap(fn) { LocalNotifications.addListener('localNotificationActionPerformed', fn); },
+    // Passes on the id of the word the reminder was about.
+    onReminderTap(fn) { LocalNotifications.addListener('localNotificationActionPerformed', e => fn(((e.notification || {}).extra || {}).word)); },
     async sendFile(name, text) {
       const file = await Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
       await Share.share({ title: name, files: [file.uri] });

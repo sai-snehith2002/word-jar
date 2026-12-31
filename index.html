@@ -22,6 +22,11 @@
   <button type="button" class="gear help" id="help" aria-label="How it works" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.4"/><path d="M9.3 9.4a2.8 2.8 0 1 1 4.2 2.4c-1 .6-1.5 1.1-1.5 2.1M12 17.1v.01"/></svg></button>
   <a class="gear" href="#/more" data-tab="more" aria-label="Settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a>
 </header>
+<div class="finder" role="search" hidden>
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20.5 20.5"/></svg>
+  <input id="find" type="search" autocapitalize="none" autocomplete="off" enterkeyhint="search" maxlength="80">
+  <button type="button" class="round" id="find-clear" aria-label="Clear the search" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
 <main id="page" tabindex="-1"></main>
 <dialog id="guide" aria-labelledby="guide-title"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>

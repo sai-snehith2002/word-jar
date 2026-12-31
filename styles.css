@@ -7,10 +7,10 @@
 
 :root {
   color-scheme: light dark;
-  --page: #F2F3F6; --panel: #FFFFFF; --text: #16181D; --soft: #5A606C; --line: #D5D8DF; --bad: #A81E35;
+  --page: #F2F3F6; --panel: #FFFFFF; --text: #16181D; --soft: #5A606C; --well: #E3E6EC; --line: #D5D8DF; --bad: #A81E35;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --page: #14161A; --panel: #22252B; --text: #F1F2F5; --soft: #A4AAB6; --line: #373B44; --bad: #FF9AA8; }
+  :root { --page: #14161A; --panel: #22252B; --text: #F1F2F5; --soft: #A4AAB6; --well: #2A2E36; --line: #373B44; --bad: #FF9AA8; }
 }
 
 /* Card colours: pale (empty), full (poured in), deep (words on both).
@@ -50,6 +50,17 @@ nav a[aria-current] { color: var(--text); font-weight: 700; }
 .gear { color: var(--soft); padding: 11px; margin-right: -11px; border-radius: 50%; }
 .help { border: 0; background: none; margin-right: -24px; }
 .gear[aria-current] { color: var(--text); }
+/* The search row: filled, not outlined, so it does not look like the box for a new word. */
+.finder { position: relative; width: 100%; max-width: 460px; margin: 0 auto; padding: 0 20px 12px; }
+.finder.wide { max-width: 920px; }
+.finder[hidden], .finder [hidden] { display: none; }
+.finder > .icon { position: absolute; left: 36px; top: 12px; width: 20px; height: 20px; color: var(--soft); pointer-events: none; }
+.finder input { display: block; width: 100%; height: 44px; margin: 0; padding: 0 46px 0 46px; border: 1.5px solid transparent; border-radius: 22px; background: var(--well); appearance: none; -webkit-appearance: none; }
+.finder input::placeholder { color: var(--soft); opacity: 1; }
+.finder input::-webkit-search-cancel-button { display: none; }
+.finder input:focus { outline: none; border-color: var(--text); }
+.finder .round { position: absolute; right: 20px; top: 0; width: 44px; height: 44px; color: var(--soft); }
+.finder .round .icon { width: 18px; height: 18px; }
 /* A card sliding in or being dragged must not widen the page. */
 main { overflow-x: clip; width: 100%; max-width: 460px; margin: 0 auto; padding: 4px 20px 40px; flex: 1; display: flex; flex-direction: column; }
 main.words { max-width: 920px; }
@@ -67,11 +78,11 @@ main.words { max-width: 920px; }
 
 /* The deck */
 /* The card fills the screen, and grows if its text needs more room. */
-.deck { position: relative; flex: none; display: flex; min-height: clamp(360px, 100vh - 314px, 560px); min-height: clamp(360px, 100dvh - 314px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); margin-top: 16px; }
-.deck.many { margin-bottom: 18px; min-height: clamp(312px, 100vh - 352px, 560px); min-height: clamp(312px, 100dvh - 352px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
+.deck { position: relative; flex: none; display: flex; min-height: clamp(360px, 100vh - 370px, 560px); min-height: clamp(360px, 100dvh - 370px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); margin-top: 16px; }
+.deck.many { margin-bottom: 18px; min-height: clamp(312px, 100vh - 408px, 560px); min-height: clamp(312px, 100dvh - 408px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
 /* The "Done for today" line above takes 40px of that. */
-.done + .deck { min-height: clamp(320px, 100vh - 354px, 560px); min-height: clamp(320px, 100dvh - 354px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
-.done + .deck.many { min-height: clamp(312px, 100vh - 392px, 560px); min-height: clamp(312px, 100dvh - 392px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
+.done + .deck { min-height: clamp(320px, 100vh - 410px, 560px); min-height: clamp(320px, 100dvh - 410px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
+.done + .deck.many { min-height: clamp(312px, 100vh - 448px, 560px); min-height: clamp(312px, 100dvh - 448px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 560px); }
 .deck.solo { min-height: 420px; }
 .peek { position: absolute; inset: 40px 14px -9px; border-radius: 26px; background: var(--full); }
 .peek.two { inset: 40px 28px -18px; opacity: .55; }
@@ -115,9 +126,6 @@ main.two h1 { font-size: 25px; margin-top: 4px; }
 .chip { max-width: 100%; min-height: 46px; padding: 8px 18px; border: 2px solid transparent; border-radius: 23px; background: var(--pale); color: var(--deep); font-weight: 700; text-align: left; overflow-wrap: anywhere; touch-action: manipulation; }
 .chip[aria-pressed="true"] { background: var(--full); border-color: var(--deep); }
 .chip[aria-pressed="true"]::before { content: "✓ "; }
-.find { width: 100%; height: 50px; margin-top: 14px; padding: 0 20px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 25px; }
-.find::placeholder { color: var(--soft); opacity: 1; }
-.find:focus { outline: none; border-color: var(--text); }
 .again { margin-top: 28px; }
 .chip.blocked { opacity: .6; font-weight: 400; }
 .chip small { margin-left: 8px; font-size: 14px; font-weight: 400; }
@@ -169,10 +177,10 @@ main.two h1 { font-size: 25px; margin-top: 4px; }
 .dots i.on { background: var(--text); }
 .empty { margin: auto; text-align: center; }
 .empty p { margin-top: 8px; color: var(--soft); }
+.empty .btn { margin-top: 20px; }
 
 /* The jar. Its inside is laid out in the units of its drawing, see jar.js. */
 .jar { position: relative; width: 100%; max-width: 300px; aspect-ratio: 340 / 360; margin: 18px auto 6px; overflow: hidden; cursor: pointer; touch-action: manipulation; }
-.jar[hidden] { display: none; }
 .jar svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
 .jar .front { pointer-events: none; }
 .glass { fill: var(--panel); }
@@ -185,14 +193,15 @@ main.two h1 { font-size: 25px; margin-top: 4px; }
 
 /* Collection */
 main.words h2 { margin-top: 30px; }
+main.words .sr + #groups > h2:first-child { margin-top: 10px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px; margin-top: 16px; }
 .tile { position: relative; overflow: hidden; isolation: isolate; min-height: 104px; padding: 14px; border-radius: 20px; background: var(--pale); color: var(--deep); text-decoration: none; display: flex; flex-direction: column; justify-content: flex-end; }
+.tiles button { border: 0; text-align: left; }
 .tile span { position: relative; font-weight: 700; font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
 .tile .long { font-size: 15px; }
 .tile small { position: relative; font-size: 14px; }
 .tile.blank { background: none; color: var(--text); border: 2px dashed var(--line); }
 .tile.blank .fill { display: none; }
-#groups > .soft { margin-top: 16px; }
 
 /* One word, and settings */
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--soft); text-decoration: none; padding: 8px 0; align-self: flex-start; }
@@ -226,7 +235,7 @@ main.more .credit { padding-top: 20px; }
   nav { position: fixed; inset: auto 0 0 0; z-index: 4; gap: 0; background: var(--page); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   nav a { flex: 1; text-align: center; padding: 16px 0; }
   /* While writing, the keyboard needs the room and the tabs would cover the button. */
-  body:has(main form:focus-within) nav, body:has(#pair-search:focus) nav { display: none; }
+  body:has(main form:focus-within) nav, body:has(#find:focus) nav { display: none; }
   .card form { scroll-margin-bottom: 18px; }
   #toast { bottom: auto; top: calc(8px + env(safe-area-inset-top)); }
 }
